@@ -9,15 +9,39 @@
 #include <string.h>
 #include <ctype.h>
 #include <assert.h>
+#include <stdint.h>
 #include <stddef.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdarg.h>
 #include "tstr.h"
 
+/*
+The relaxed/release/acquire pattern is based on:
+http://boost.org/doc/libs/1_87_0/libs/atomic/doc/html/atomic/usage_examples.html
+*/
+
+typedef atomic_int rc_t;
+
+static void rc_init(rc_t *rc) {
+    atomic_init(rc, 0);
+}
+
+static void rc_retain(rc_t *rc) {
+    atomic_fetch_add_explicit(rc, 1, __ATOMIC_RELAXED);
+}
+
+static bool rc_release(rc_t *rc) {
+    if (atomic_fetch_sub_explicit(rc, 1, __ATOMIC_RELEASE) == 1) {
+        atomic_thread_fence(__ATOMIC_ACQUIRE);
+        return true;
+    }
+    return false;
+}
+
 struct tstr_internal {
-    atomic_int rc;
-    size_t len;
+    rc_t rc;
+    uint32_t len;
     char data[];
 };
 
@@ -39,9 +63,15 @@ static struct tstr_internal *tstr_toistr(const tstr *str) {
 /// to allocate a new tstr before initialization.
 tstr *tstr_alloc(size_t nbytes) {
     size_t memsize = sizeof(struct tstr_internal)+nbytes+1;
+    if (memsize > UINT32_MAX) {
+        return 0;
+    }
     struct tstr_internal *istr = (_tstr_malloc?_tstr_malloc:malloc)(memsize);
-    if (!istr) return NULL;
-    istr->rc = 0;
+    if (!istr) {
+        return 0;
+    }
+    rc_init(&istr->rc);
+    rc_retain(&istr->rc);
     istr->len = nbytes;
     return (tstr*)(&istr->data[0]);
 }
@@ -50,7 +80,9 @@ tstr *tstr_alloc(size_t nbytes) {
 /// Use tstr_alloc(size) & memset(str, 0, size) instead.
 tstr *tstr_from_zeros(size_t nbytes) {
     tstr *str = tstr_alloc(nbytes);
-    if (!str) return NULL;
+    if (!str) {
+        return 0;
+    }
     memset((char*)str, 0, nbytes+1);
     return str;
 }
@@ -58,11 +90,13 @@ tstr *tstr_from_zeros(size_t nbytes) {
 tstr *tstr_from_format(const char *format, ...) {
     va_list args;
     va_start(args, format);
-    int nbytes = vsnprintf(NULL, 0, format, args);
+    int nbytes = vsnprintf(0, 0, format, args);
     va_end(args);
     assert(nbytes >= 0);
     tstr *str = tstr_alloc(nbytes);
-    if (!str) return NULL;
+    if (!str) {
+        return 0;
+    }
     va_start(args, format);
     nbytes = vsnprintf((char*)str, nbytes+1, format, args);
     va_end(args);
@@ -72,39 +106,53 @@ tstr *tstr_from_format(const char *format, ...) {
 
 tstr *tstr_from_bytes(const void *bytes, size_t nbytes) {
     tstr *str = tstr_alloc(nbytes);
-    if (!str) return NULL;
+    if (!str) {
+        return 0;
+    }
     memcpy((char*)str, bytes, nbytes);
     ((char*)str)[nbytes] = '\0';
     return str;
 }
 
 tstr *tstr_from_cstr(const char *cstr) {
-    if (!cstr) return NULL;
+    if (!cstr) {
+        return 0;
+    }
     return tstr_from_bytes(cstr, strlen(cstr));
 }
 
 tstr *tstr_clone(tstr *str) {
-    if (!str) return NULL;
+    if (!str) {
+        return 0;
+    }
     struct tstr_internal *istr = tstr_toistr(str);
-    atomic_fetch_add(&istr->rc, 1);
+    rc_retain(&istr->rc);
     return (tstr*)str;
 }
 
 void tstr_free(tstr *str) {
-    if (!str) return;
+    if (!str) {
+        return;
+    }
     struct tstr_internal *istr = tstr_toistr(str);
-    if (atomic_fetch_sub(&istr->rc, 1) > 0) return;
+    if (!rc_release(&istr->rc)) {
+        return;
+    }
     (_tstr_free?_tstr_free:free)(istr);
 }
 
 size_t tstr_len(tstr *str) {
-    if (!str) return 0;
+    if (!str) {
+        return 0;
+    }
     struct tstr_internal *istr = tstr_toistr(str);
     return istr->len;
 }
 
 const char *tstr_cstr(tstr *str) {
-    if (!str) return NULL;
+    if (!str) {
+        return 0;
+    }
     struct tstr_internal *istr = tstr_toistr(str);
     return istr->data;
 }
@@ -116,8 +164,12 @@ const void *tstr_bytes(tstr *str) {
 bool tstr_equal(tstr *a, tstr *b) {
     size_t alen = tstr_len(a);
     size_t blen = tstr_len(b);
-    if (alen != blen) return false;
-    if (alen == 0) return true;
+    if (alen != blen) {
+        return false;
+    }
+    if (alen == 0) {
+        return true;
+    }
     return memcmp(a, b, alen) == 0;
 }
 
