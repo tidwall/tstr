@@ -16,11 +16,6 @@
 #include <stdarg.h>
 #include "tstr.h"
 
-/*
-The relaxed/release/acquire pattern is based on:
-http://boost.org/doc/libs/1_87_0/libs/atomic/doc/html/atomic/usage_examples.html
-*/
-
 typedef atomic_int rc_t;
 
 static void rc_init(rc_t *rc) {
@@ -32,11 +27,7 @@ static void rc_retain(rc_t *rc) {
 }
 
 static bool rc_release(rc_t *rc) {
-    if (atomic_fetch_sub_explicit(rc, 1, __ATOMIC_RELEASE) == 1) {
-        atomic_thread_fence(__ATOMIC_ACQUIRE);
-        return true;
-    }
-    return false;
+    return atomic_fetch_sub_explicit(rc, 1, __ATOMIC_ACQ_REL) == 1;
 }
 
 struct tstr_internal {
