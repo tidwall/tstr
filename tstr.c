@@ -121,6 +121,16 @@ tstr *tstr_clone(tstr *str) {
     return (tstr*)str;
 }
 
+tstr *tstr_copy(tstr *str) {
+    if (!str) {
+        return 0;
+    }
+    size_t slen = tstr_len(str);
+    tstr *str2 = tstr_alloc(slen);
+    memcpy((void*)str2, str, slen+1);
+    return str2;
+}
+
 void tstr_free(tstr *str) {
     if (!str) {
         return;
@@ -221,4 +231,3 @@ int tstr_ncasecmp(tstr *a, tstr *b, size_t n) {
 int tstr_compare(tstr *a, tstr *b) {
     return tstr_cmp(a, b);
 }
-

@@ -18,6 +18,7 @@ tstr *tstr_from_bytes(const void *bytes, size_t nbytes);
 tstr *tstr_from_cstr(const char *cstr);
 tstr *tstr_from_format(const char *format, ...);
 tstr *tstr_clone(const tstr *);
+tstr *tstr_copy(tstr *str);
 void tstr_free(tstr *);
 size_t tstr_len(const tstr *);
 const char *tstr_cstr(tstr *);
