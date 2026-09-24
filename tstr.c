@@ -163,6 +163,7 @@ const void *tstr_bytes(tstr *str) {
 }
 
 bool tstr_equal(tstr *a, tstr *b) {
+    if (a == b) return true;
     size_t alen = tstr_len(a);
     size_t blen = tstr_len(b);
     if (alen != blen) {
@@ -177,54 +178,65 @@ bool tstr_equal(tstr *a, tstr *b) {
 // memcmpz compares A to B.
 // Works much like strcmp but for two memory segments that are not
 // null-terminated, and of varying sizes.
-static int memcmpz(const void *a, size_t asize, const void *b, size_t bsize, 
-    bool insenstive) 
-{
+static int memcmpz(const void *a, size_t asize, const void *b, size_t bsize) {
     size_t size = asize < bsize ? asize : bsize;
-    int cmp;
-    if (insenstive) {
-        cmp = 0;
-        for (size_t i = 0; i < size && cmp == 0; i++) {
-            int ca = tolower(((unsigned char*)a)[i]);
-            int cb = tolower(((unsigned char*)b)[i]);
-            cmp = ca < cb ? -1 : ca > cb;
-        }
-    } else {
-        cmp = memcmp(a, b, size);
+    int cmp = memcmp(a, b, size);
+    return cmp == 0 ? asize < bsize ? -1 : asize > bsize : cmp;
+}
+
+// same as memcmpz but for case-insensitive comparisons
+static int memcmpzci(const void *a, size_t asize, const void *b, size_t bsize) {
+    size_t size = asize < bsize ? asize : bsize;
+    int cmp = 0;
+    for (size_t i = 0; i < size && cmp == 0; i++) {
+        int ca = tolower(((unsigned char*)a)[i]);
+        int cb = tolower(((unsigned char*)b)[i]);
+        cmp = ca < cb ? -1 : ca > cb;
     }
     return cmp == 0 ? asize < bsize ? -1 : asize > bsize : cmp;
 }
 
-int tstr_cmp(tstr *a, tstr *b) {
-    return memcmpz(tstr_bytes(a), tstr_len(a), tstr_bytes(b), tstr_len(b), 0);
-}
-
-int tstr_casecmp(tstr *a, tstr *b) {
-    return memcmpz(tstr_bytes(a), tstr_len(a), tstr_bytes(b), tstr_len(b), 1);
-}
-
-int tstr_cmp_cstr(tstr *str, const char *cstr) {
-    return memcmpz(tstr_bytes(str), tstr_len(str), cstr, strlen(cstr), 0);
-}
-
-int tstr_casecmp_cstr(tstr *str, const char *cstr) {
-    return memcmpz(tstr_bytes(str), tstr_len(str), cstr, strlen(cstr), 1);
-}
-
-static int tstr_ncmp0(tstr *a, tstr *b, size_t n, bool ci) {
+// like memcmpz but only limit compare to the n bytes.
+static int nmemcmpz(tstr *a, tstr *b, size_t n, bool ci) {
     size_t na = tstr_len(a);
     size_t nb = tstr_len(b);
     na = na < n ? na : n;
     nb = nb < n ? nb : n;
-    return memcmpz(tstr_bytes(a), na, tstr_bytes(b), nb, ci);
+    if (ci) {
+        return memcmpzci(tstr_bytes(a), na, tstr_bytes(b), nb);
+    } else {
+        return memcmpz(tstr_bytes(a), na, tstr_bytes(b), nb);
+    }
+}
+
+int tstr_cmp(tstr *a, tstr *b) {
+    if (a == b) return 0;
+    return memcmpz(tstr_bytes(a), tstr_len(a), tstr_bytes(b), tstr_len(b));
+}
+
+int tstr_cmp_cstr(tstr *str, const char *cstr) {
+    if (str == cstr) return 0;
+    return memcmpz(tstr_bytes(str), tstr_len(str), cstr, strlen(cstr));
 }
 
 int tstr_ncmp(tstr *a, tstr *b, size_t n) {
-    return tstr_ncmp0(a, b, n, 0);
+    if (a == b) return 0;
+    return nmemcmpz(a, b, n, 0);
+}
+
+int tstr_casecmp(tstr *a, tstr *b) {
+    if (a == b) return 0;
+    return memcmpzci(tstr_bytes(a), tstr_len(a), tstr_bytes(b), tstr_len(b));
+}
+
+int tstr_casecmp_cstr(tstr *str, const char *cstr) {
+    if (str == cstr) return 0;
+    return memcmpzci(tstr_bytes(str), tstr_len(str), cstr, strlen(cstr));
 }
 
 int tstr_ncasecmp(tstr *a, tstr *b, size_t n) {
-    return tstr_ncmp0(a, b, n, 1);
+    if (a == b) return 0;
+    return nmemcmpz(a, b, n, 1);
 }
 
 // DEPRECATED
