@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <stdint.h>
 #include <string.h>
 #include <stdio.h>
 #include "tstr.h"
@@ -47,6 +48,9 @@ int main(void) {
     assert(tstr_len(str1) == 3);
     assert(strcmp(str1, "HEL") == 0);
     tstr_free(str1);
+
+    assert(tstr_alloc(SIZE_MAX - 1) == NULL);
+    assert(tstr_from_zeros(SIZE_MAX - 1) == NULL);
 
     printf("PASSED\n");
     return 0;

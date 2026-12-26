@@ -53,10 +53,10 @@ static struct tstr_internal *tstr_toistr(const tstr *str) {
 /// This is an intentionally unsafe and undocumented function used primarly to
 /// to allocate a new tstr before initialization.
 tstr *tstr_alloc(size_t nbytes) {
-    size_t memsize = sizeof(struct tstr_internal)+nbytes+1;
-    if (memsize > UINT32_MAX) {
+    if (nbytes > UINT32_MAX - sizeof(struct tstr_internal) - 1) {
         return 0;
     }
+    size_t memsize = sizeof(struct tstr_internal)+nbytes+1;
     struct tstr_internal *istr = (_tstr_malloc?_tstr_malloc:malloc)(memsize);
     if (!istr) {
         return 0;
